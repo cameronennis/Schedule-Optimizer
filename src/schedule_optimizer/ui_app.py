@@ -45,7 +45,9 @@ def tz():
 
 def fmt_minutes(m: int) -> str:
     h, mm = divmod(int(m), 60)
-    return f"{h} h {mm:02d} min" if h else f"{mm} min"
+    if not h:
+        return f"{mm} min"
+    return f"{h} h {mm} min" if mm else f"{h} h"
 
 
 def notify_error(e: Exception) -> None:
@@ -102,7 +104,7 @@ class DateTimeInput:
 
 
 def time_input(label: str, value: time, marker: str):
-    inp = ui.input(label, value=fmt.clock(value)).classes("w-36").mark(marker)
+    inp = ui.input(label, value=fmt.clock(value)).classes("w-44").mark(marker)
     _time_menu(inp)
     return inp
 
@@ -375,16 +377,17 @@ def now_view() -> None:
 
     current = next((b for b in blocks if b.start <= now < b.end), None)
     upcoming = next((b for b in blocks if b.start > now), None)
-    with ui.card().classes("w-full"):
+    with ui.card().classes("w-full next-card"):
         if current:
-            ui.label("Right now").classes("text-sm text-gray-500")
+            ui.label("Right now").classes("eyebrow")
             ui.label(titles.get(current.task_id, "?")).classes("text-xl font-medium")
-            ui.label(f"until {fmt.clock(current.end.astimezone(zone))}")
+            ui.label(f"until {fmt.clock(current.end.astimezone(zone))}").classes("text-gray-600")
         elif upcoming:
-            ui.label("Next up").classes("text-sm text-gray-500")
+            ui.label("Next up").classes("eyebrow")
             ui.label(titles.get(upcoming.task_id, "?")).classes("text-xl font-medium")
             ui.label(f"{fmt.day(upcoming.start.astimezone(zone))}, "
-                     f"{fmt.span(upcoming.start.astimezone(zone), upcoming.end.astimezone(zone))}")
+                     f"{fmt.span(upcoming.start.astimezone(zone), upcoming.end.astimezone(zone))}") \
+                .classes("text-gray-600")
         else:
             ui.label("Nothing planned yet. Add tasks, then press Re-plan.").classes("text-gray-500")
 
@@ -400,17 +403,18 @@ def now_view() -> None:
             by = {"claude-desktop": " by Claude Desktop", "api": " by Claude"}.get(row.source, "")
             ui.label(f"{row.objective_points:.1f} points · solved {fmt.when(row.solved_at.astimezone(zone))}{by}")
             if row.status == "OPTIMAL":
-                ui.badge("optimal", color="positive").tooltip("The solver proved no better plan exists")
+                ui.badge("optimal", color=None).classes("pill pill-positive") \
+                    .tooltip("The solver proved no better plan exists")
             elif row.status == "FEASIBLE":
                 with ui.row().classes("items-center gap-1").mark("not-optimal"):
-                    ui.badge("not fully optimized", color="warning") \
+                    ui.badge("not fully optimized", color=None).classes("pill pill-warning") \
                         .tooltip(f"The solver stopped at its time limit ({row.wall_seconds:.0f} s) before "
                                  "proving this is the best plan")
                     ui.button(f"Keep optimizing ({store.LONG_SOLVE_SECONDS:g} s)",
                               on_click=lambda: replan(store.LONG_SOLVE_SECONDS)).props("flat dense") \
                         .mark("optimize-longer")
             else:
-                ui.badge(row.status.lower(), color="negative")
+                ui.badge(row.status.lower(), color=None).classes("pill pill-negative")
             for e in row.events:
                 if e["skippable"] and not e["attend"]:
                     ui.label(f"Skips “{e['title']}” ({fmt.when(datetime.fromisoformat(e['start']).astimezone(zone))}, "
@@ -434,31 +438,36 @@ def now_view() -> None:
     if status:
         ui.label(status).classes("text-lg font-medium mt-2")
     day = None
+    group = None
+    plan_list = ui.column().classes("w-full gap-0")
     skipped = {e["id"] for e in (row.events if row else []) if e["skippable"] and not e["attend"]}
     for kind, start, end, obj in items:
         s_local, e_local = start.astimezone(zone), end.astimezone(zone)
-        if s_local.date() != day:
+        if s_local.date() != day:  # each day is one outlined list, like the Events tab
             day = s_local.date()
-            ui.label(f"{s_local:%A, %B} {s_local.day}").classes("font-medium mt-3")
-        with ui.row().classes("items-center gap-3 w-full pl-2"):
-            ui.label(fmt.span(s_local, e_local)).classes("w-40 font-mono text-sm")
+            with plan_list:
+                ui.label(f"{s_local:%A, %B} {s_local.day}").classes("day-label")
+                group = ui.column().classes("events-day w-full gap-0")
+        with group, ui.row().classes(f"event-row plan-{kind if kind == 'block' else 'event'} w-full items-center "
+                                     "gap-3 no-wrap"):
+            ui.label(fmt.span(s_local, e_local)).classes("w-36 shrink-0 font-mono text-sm text-gray-600")
             if kind == "block":
-                ui.icon("task_alt", color="primary")
-                ui.label(titles.get(obj.task_id, "?")).classes("font-medium")
+                ui.label(titles.get(obj.task_id, "?")).classes("font-medium truncate")
                 pts = sum(obj.score.values()) if obj.score else 0
-                ui.label(f"{(end - start).seconds // 60} min · {pts:+.1f} pts").classes("text-sm text-gray-500")
+                ui.label(f"{fmt_minutes((end - start).seconds // 60)} · {pts:+.1f} pts") \
+                    .classes("text-sm text-gray-500 ml-auto shrink-0")
             elif obj.id.startswith("hold:"):
-                ui.icon("coffee", color="grey")
-                ui.label(obj.title).classes("text-gray-600")
-                ui.badge("hold", color="grey")
-                ui.button(icon="close", on_click=lambda hid=int(obj.id[5:]): remove_hold(hid)) \
-                    .props("flat round dense").tooltip("Remove this hold")
+                ui.icon("coffee", size="18px").classes("text-gray-500")
+                ui.label(obj.title).classes("text-gray-600 truncate")
+                ui.badge("hold", color=None).classes("pill")
+                ui.button(color=None, icon="close", on_click=lambda hid=int(obj.id[5:]): remove_hold(hid)) \
+                    .props("flat round dense").classes("icon-action ml-auto").tooltip("Remove this hold")
             else:
-                ui.icon("event_busy" if obj.id in skipped else "event", color="grey")
-                ui.label(obj.title).classes("text-gray-500" + (" line-through" if obj.id in skipped else ""))
+                ui.label(obj.title).classes("text-gray-600 truncate" + (" line-through" if obj.id in skipped else ""))
                 if obj.skippable:
-                    ui.badge("skipped" if obj.id in skipped else f"skippable · {skip_for_short(obj.skip_for or 5)}",
-                             color="orange" if obj.id in skipped else "grey")
+                    label = "skipped" if obj.id in skipped else f"skippable · {skip_for_short(obj.skip_for or 5)}"
+                    ui.badge(label, color=None) \
+                        .classes("pill ml-auto shrink-0" + (" pill-warning" if obj.id in skipped else ""))
 
 
 def remove_hold(hold_id: int) -> None:
@@ -481,7 +490,7 @@ def _minutes_text(unmet: dict) -> str:
 def proposal_card(p) -> None:
     prev = p.preview or {}
     with ui.card().classes("w-full border-l-4 border-primary").mark(f"proposal-{p.id}"):
-        ui.label("Claude suggests").classes("text-sm text-gray-500")
+        ui.label("Claude suggests").classes("eyebrow")
         ui.label(p.summary).classes("font-medium")
         for d in prev.get("changes", []):
             ui.label(f"• {d}").classes("text-sm")
@@ -807,7 +816,8 @@ def tasks_view() -> None:
             with ui.element("div").classes("task-row w-full"):
                 with ui.column().classes("gap-0 min-w-0").mark(f"details-{t.id}"):
                     ui.label(t.title).classes("text-base font-medium" + (" line-through" if t.status == TaskStatus.DONE else ""))
-                    lines = [f"Priority {t.priority}"]
+                    ui.badge(f"Priority {t.priority}", color=None).classes(f"pill pill-p{t.priority} self-start my-1")
+                    lines = []
                     if t.effort_mode == EffortMode.WEEKLY:
                         lines.append(f"{fmt_minutes(left[t.id])} left this week")
                     else:
@@ -821,21 +831,23 @@ def tasks_view() -> None:
                     for line in lines:
                         ui.label(line).classes("text-sm text-gray-500 leading-snug")
                 with ui.row().classes("task-actions gap-0 no-wrap").mark(f"actions-{t.id}"):
-                    ui.button(icon="timer", on_click=lambda tid=t.id: open_log_dialog(tid)).props("flat round") \
+                    ui.button(color=None, icon="timer", on_click=lambda tid=t.id: open_log_dialog(tid)) \
+                        .props("flat round").classes("icon-action") \
                         .tooltip("Log progress")
-                    ui.button(icon="edit", on_click=lambda task=t: open_task_dialog(task)).props("flat round") \
+                    ui.button(color=None, icon="edit", on_click=lambda task=t: open_task_dialog(task)) \
+                        .props("flat round").classes("icon-action") \
                         .tooltip("Edit").mark(f"edit-{t.id}")
                     if t.status == TaskStatus.ACTIVE:
-                        ui.button(icon="pause", on_click=lambda tid=t.id: _task_action(tid, "pause")) \
-                            .props("flat round").tooltip("Pause")
+                        ui.button(color=None, icon="pause", on_click=lambda tid=t.id: _task_action(tid, "pause")) \
+                            .props("flat round").classes("icon-action").tooltip("Pause")
                     else:
-                        ui.button(icon="play_arrow", on_click=lambda tid=t.id: _task_action(tid, "resume")) \
-                            .props("flat round").tooltip("Make active again")
+                        ui.button(color=None, icon="play_arrow", on_click=lambda tid=t.id: _task_action(tid, "resume")) \
+                            .props("flat round").classes("icon-action").tooltip("Make active again")
                     if t.status != TaskStatus.DONE:  # paused tasks can be finished too
-                        ui.button(icon="check", on_click=lambda tid=t.id, c=card: mark_done(tid, c)) \
-                            .props("flat round").tooltip("Mark done").mark(f"done-{t.id}")
-                    ui.button(icon="delete", on_click=lambda tid=t.id, c=card: delete_task(tid, c)) \
-                        .props("flat round").tooltip("Delete").mark(f"delete-{t.id}")
+                        ui.button(color=None, icon="check", on_click=lambda tid=t.id, c=card: mark_done(tid, c)) \
+                            .props("flat round").classes("icon-action").tooltip("Mark done").mark(f"done-{t.id}")
+                    ui.button(color=None, icon="delete", on_click=lambda tid=t.id, c=card: delete_task(tid, c)) \
+                        .props("flat round").classes("icon-action icon-danger").tooltip("Delete").mark(f"delete-{t.id}")
 
 
 # ---- Events ----------------------------------------------------------------------------
@@ -907,6 +919,9 @@ async def _events_view() -> None:
         ui.label(f"Couldn't load events: {e}").classes("text-negative")
         return
     spinner.delete()
+    if not events:
+        ui.label("No events in your busy calendars for the planning window.").classes("text-gray-500 mt-2")
+        return
     with db.session() as s:
         metas = store.event_metas(s)
     zone = tz()
@@ -916,14 +931,14 @@ async def _events_view() -> None:
         st, en = e.start.astimezone(zone), e.end.astimezone(zone)
         if st.date() != day:  # each day is one outlined list
             day = st.date()
-            ui.label(f"{st:%A, %B} {st.day}").classes("text-sm font-medium text-gray-600 mt-3")
+            ui.label(f"{st:%A, %B} {st.day}").classes("day-label")
             group = ui.column().classes("events-day w-full gap-0")
         with group, ui.row().classes("event-row w-full items-center gap-3 no-wrap"):
             ui.label(fmt.span(st, en)).classes("w-36 shrink-0 font-mono text-sm text-gray-600")
             ui.label(e.title).classes("grow truncate")
 
             # No fixed width: the title gives way instead, and the switch stays at the far right.
-            controls = ui.row().classes("shrink-0 items-center justify-end gap-2 no-wrap")
+            controls = ui.row().classes("event-controls shrink-0 items-center justify-end gap-2 no-wrap")
             with controls:
                 def save(ev_id=e.id, sw=None, sel=None):
                     with db.session() as s:
@@ -973,7 +988,7 @@ def account_view() -> None:
 
 
 def _section(title: str, marker: str, open_: bool = False):
-    return ui.expansion(title, value=open_).classes("w-full text-lg font-medium").mark(marker)
+    return ui.expansion(title, value=open_).classes("w-full section-exp").mark(marker)
 
 
 def prefs_view() -> None:
@@ -1061,7 +1076,7 @@ def nl_input_view() -> None:
                 ui.notify("Key removed.")
                 redraw()
 
-            ui.button("Remove key", icon="key_off", on_click=forget).props("outline dense").mark("api-key-remove")
+            ui.button("Remove key", icon="delete_outline", on_click=forget).props("flat").mark("api-key-remove")
     else:
         ui.label("Create a key at platform.claude.com, then paste it here. It's stored in your system keychain, "
                  "not in the app's files.").classes("text-sm")
@@ -1081,7 +1096,7 @@ def nl_input_view() -> None:
                 redraw()
 
             ui.button("Save key", icon="key", on_click=save_key).mark("api-key-save")
-    with ui.row().classes("items-end gap-3"):
+    with ui.row().classes("items-center gap-3"):
         cap = ui.number("Monthly spending cap", value=prefs.claude_monthly_cap_usd, min=0, step=1,
                         prefix="$").classes("w-44").mark("api-cap")
 
@@ -1254,11 +1269,11 @@ def root_view() -> None:
         with ui.tab_panel(tasks_tab):
             tasks_view()
         with ui.tab_panel(events_tab):
-            with ui.expansion("Add Event Rules").classes("w-full text-base font-medium").mark("rules-section"):
-                rules_view()
-            with ui.row().classes("w-full items-center justify-between mt-2"):
+            with ui.row().classes("w-full items-center justify-between"):
                 ui.label("Upcoming Events").classes("text-lg font-medium")
                 ui.button("Reload", icon="refresh", on_click=events_view.refresh).props("flat dense")
+            with ui.expansion("Add Event Rules").classes("w-full section-exp").mark("rules-section"):
+                rules_view()
             events_view()
         with ui.tab_panel(prefs_tab):
             prefs_view()

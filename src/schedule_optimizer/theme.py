@@ -38,7 +38,10 @@ body {{ background: var(--canvas); color: var(--ink); -webkit-font-smoothing: an
              border-bottom: 1px solid var(--line); }}
 
 /* Cards: flat, hairline border, softer corners. */
-.q-card {{ box-shadow: none; border: 1px solid var(--line); border-radius: 12px; }}
+.q-card {{ box-shadow: none; border: 1px solid var(--line); border-radius: 12px; transition: border-color .15s; }}
+.q-dialog .q-card {{ border: none; border-radius: 14px; padding: 8px; box-shadow: 0 18px 50px rgba(0, 0, 0, .18); }}
+.q-tooltip {{ background: #2B2B2D; border-radius: 6px; font-size: 12px; padding: 6px 9px; max-width: 320px; }}
+.q-notification {{ border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, .18); }}
 
 /* The white panel holding each tab's page: same corners and hairline as cards, roomier inside. */
 .q-tab-panels {{ border-radius: 12px; border: 1px solid var(--line); overflow: hidden; }}
@@ -50,7 +53,19 @@ body {{ background: var(--canvas); color: var(--ink); -webkit-font-smoothing: an
 /* Padding goes on the inner box: the open/close animation shrinks .q-expansion-item__content's
    height to 0, and padding on that box would stay as a leftover slice, then vanish at once. */
 .q-expansion-item__content {{ padding: 0 !important; }}
+/* Top-level sections (Preferences, Add Event Rules): a larger header; their contents keep body size. */
+.section-exp > .q-expansion-item__container > .q-item {{ font-size: 16px; font-weight: 500; }}
 .q-expansion-item__content > .nicegui-expansion-content {{ padding: 4px 14px 14px; }}
+
+/* Text fields, numbers and selects: outlined, rounded, hairline border; accent ring on focus. */
+.q-field--outlined .q-field__control {{ border-radius: 8px; background: var(--surface); }}
+.q-field--outlined .q-field__control:before {{ border-color: var(--line); transition: border-color .15s; }}
+.q-field--outlined:hover .q-field__control:before {{ border-color: #C9C9CC; }}
+.q-field--outlined.q-field--disabled .q-field__control {{ background: #FAFAF9; }}
+.q-checkbox__label, .q-toggle__label {{ font-size: 14px; }}
+
+/* Segmented toggles (Total amount / Per week): an outlined pill group, not raised buttons. */
+.q-btn-toggle {{ border: 1px solid var(--line); border-radius: 8px; box-shadow: none; overflow: hidden; }}
 
 /* Floating menus and lists (time picker, Re-plan ▾, selects): thin outline, soft shadow. */
 .q-menu {{ border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .06) !important; }}
@@ -59,6 +74,38 @@ body {{ background: var(--canvas); color: var(--ink); -webkit-font-smoothing: an
 .events-day {{ border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }}
 .event-row {{ padding: 8px 14px; min-height: 48px; border-top: 1px solid var(--line); }}
 .event-row:first-child {{ border-top: none; }}
+.day-label {{ font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 6px 2px; }}
+.plan-block {{ position: relative; }}
+.plan-block::before {{ content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+                       border-radius: 0 3px 3px 0; background: {ACCENT}; }}
+
+/* Phone widths: each event or plan row puts its time on its own small line, so the title gets the
+   full width; the panel and tabs get tighter so every tab fits on screen. */
+@media (max-width: 560px) {{
+  .event-row {{ flex-wrap: wrap !important; row-gap: 0; column-gap: 8px !important; padding-top: 8px; padding-bottom: 8px; }}
+  .event-row > :first-child {{ width: 100% !important; font-size: 12px; }}
+  .event-row > :nth-child(2) {{ flex: 1 1 0; min-width: 0; }}
+  .event-row .truncate {{ white-space: normal; }}
+  /* An event's skip controls drop to their own line when the select is showing. */
+  .event-row:has(.q-select:not(.hidden)) .event-controls {{ width: 100%; flex-wrap: wrap !important; row-gap: 4px; }}
+  .q-tab-panel {{ padding: 20px 16px !important; }}
+  .q-tab {{ padding: 0 8px; min-width: 0; }}
+  .q-tabs__arrow {{ display: none; }}
+}}
+
+/* Small uppercase label above a card's main line ("Next up", "Claude suggests"). */
+.eyebrow {{ font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }}
+.next-card {{ gap: 2px; }}
+
+/* Pills (badges): quiet gray by default; priorities and warnings get soft tints of the palette. */
+.q-badge.pill {{ background: #EFEFED !important; color: var(--ink) !important; border-radius: 6px; padding: 3px 7px;
+                 font-size: 11px; font-weight: 600; letter-spacing: .01em; }}
+.q-badge.pill-p1 {{ background: #E3ECF6 !important; color: #24507F !important; }}
+.q-badge.pill-p2 {{ background: #EAF0F7 !important; color: #34608F !important; }}
+.q-badge.pill-warning {{ background: #F8EEDC !important; color: #8A5A12 !important; }}
+.q-badge.pill-positive {{ background: #E3F1E8 !important; color: #23603C !important; }}
+.q-badge.pill-negative {{ background: #F7E3E3 !important; color: #8E2B2B !important; }}
+.q-badge {{ border-radius: 6px; }}
 
 /* "Mark done": a quick green glow, then the task fades away (0.4 s). */
 @keyframes done-glow {{
@@ -71,6 +118,7 @@ body {{ background: var(--canvas); color: var(--ink); -webkit-font-smoothing: an
 /* Task cards: details on the left, action buttons on the right. On a phone-width window the
    buttons move below the details, left-aligned. (A plain media query: NiceGUI's Tailwind
    doesn't apply responsive prefixes such as sm: reliably.) */
+.q-card:has(.task-row):hover {{ border-color: #D6D6D9; }}
 .task-row {{ display: flex; flex-direction: row; align-items: center; gap: 8px; }}
 .task-row > :first-child {{ flex: 1 1 auto; }}
 .task-actions {{ margin-left: auto; flex-shrink: 0; }}
@@ -126,7 +174,12 @@ body {{ background: var(--canvas); color: var(--ink); -webkit-font-smoothing: an
 /* A button's icon and label always stay on one line. */
 .q-btn {{ white-space: nowrap; }}
 .q-btn__content {{ flex-wrap: nowrap; }}
-.q-btn--standard {{ box-shadow: none; }}
+.q-btn--standard, .q-btn:before {{ box-shadow: none !important; }}
+.q-btn {{ transition: background-color .15s, color .15s, opacity .15s; }}
+/* Icon-only actions (task cards, holds): muted until hovered. */
+.q-btn.icon-action {{ color: var(--muted) !important; }}
+.q-btn.icon-action:hover {{ color: {ACCENT} !important; }}
+.q-btn.icon-danger:hover {{ color: {NEGATIVE} !important; }}
 .q-btn--rectangle {{ border-radius: 8px; }}
 /* Split buttons (Re-plan ▾): the group wraps both halves. Give it the same corners and no
    shadow, and square the halves inside it, so nothing peeks out behind them. */
@@ -147,6 +200,9 @@ def apply() -> None:
     ui.colors(primary=ACCENT, secondary=MUTED, accent=ACCENT, dark=INK,
               positive=POSITIVE, negative=NEGATIVE, warning=WARNING, info=ACCENT)
     ui.add_css(CSS)
+    # Every text field gets the same outlined look (the chat box and dialogs included).
+    for element in (ui.input, ui.number, ui.select, ui.textarea):
+        element.default_props("outlined")
 
 
 # Folds a card up from its real height, so the panel around it shrinks smoothly instead of

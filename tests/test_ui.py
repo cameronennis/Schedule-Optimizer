@@ -61,7 +61,7 @@ async def test_add_task_in_window_and_see_it_in_the_plan(app_db):
         user.find(marker="task-hours").clear().type("2")
         user.find(marker="task-save").click()
         await user.should_see("Write lab report")
-        await user.should_see("2 h 00 min left")
+        await user.should_see("2 h left")
 
         user.find(marker="replan").click()
         await user.should_see("Proposed Plan", retries=100)  # solving runs in a worker thread
